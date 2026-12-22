@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Multi Panel App</title>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans Thai', sans-serif;
+    background: #0f172a;
+    color: #e2e8f0;
+    overflow: hidden;
+  }
+  .app {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    width: 100vw;
+    padding: 4px;
+    gap: 0;
+  }
+  .panel {
+    display: flex;
+    flex-direction: column;
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    overflow: hidden;
+    min-width: 0;
+    min-height: 0;
+  }
+  .header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    background: #0f172a;
+    border-bottom: 1px solid #334155;
+    font-size: 13px;
+    font-weight: 600;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .header span { flex-shrink: 0; }
+  .header input {
+    flex: 1;
+    min-width: 0;
+    padding: 5px 8px;
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    color: #e2e8f0;
+    font-size: 12px;
+    outline: none;
+  }
+  .header input:focus { border-color: #3b82f6; }
+  .header button {
+    padding: 5px 12px;
+    background: #3b82f6;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    flex-shrink: 0;
+  }
+  .header button:hover { background: #2563eb; }
+  .content {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    position: relative;
+  }
+  #ytFrame, #liveFrame, #liveVideo {
+    width: 100%;
+    height: 100%;
+    border: none;
+    background: #000;
+    display: block;
+  }
+  .resizer {
+    background: #334155;
+    flex-shrink: 0;
+    position: relative;
+    transition: background 0.15s;
+  }
+  .resizer:hover, .resizer:active { background: #3b82f6; }
+  .h-resizer { height: 8px; cursor: row-resize; margin: 4px 0; border-radius: 4px; }
+  .v-resizer { width: 8px; cursor: col-resize; margin: 0 4px; border-radius: 4px; }
+
+  .bottom {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+  }
+  .bottom > .panel { flex: 1 1 0; }
+
+  /* Timer */
+  .timer-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    padding: 20px;
+  }
+  .timer-display {
+    font-size: clamp(22px, 4.5vw, 52px);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: #38bdf8;
+    text-shadow: 0 0 20px rgba(56, 189, 248, 0.4);
+    font-family: 'Courier New', monospace;
+    letter-spacing: 1px;
+  }
+  .timer-buttons {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .timer-buttons button {
+    padding: 9px 18px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    background: #3b82f6;
+    color: white;
+  }
+  .timer-buttons button:hover { background: #2563eb; }
+  .timer-buttons button.reset { background: #ef4444; }
+  .timer-buttons button.reset:hover { background: #dc2626; }
+
+  /* Weather */
+  .weather-content { padding: 12px; }
+  .weather-current {
+    text-align: center;
+    padding: 8px 0 14px;
+    border-bottom: 1px solid #334155;
+  }
+  .weather-loc { font-size: 13px; color: #94a3b8; margin-bottom: 4px; }
+  .weather-temp { font-size: 34px; font-weight: 700; }
+  .weather-desc { font-size: 12px; color: #94a3b8; margin-top: 2px; }
+  .weather-hourly { margin-top: 10px; }
+  .weather-row {
+    display: grid;
+    grid-template-columns: 52px 30px 1fr 52px;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 4px;
+    font-size: 13px;
+    border-bottom: 1px solid #263549;
+  }
+  .weather-row:last-child { border-bottom: none; }
+  .w-time { color: #94a3b8; font-variant-numeric: tabular-nums; font-size: 12px; }
+  .w-icon { text-align: center; font-size: 16px; }
+  .w-temp { font-weight: 600; }
+  .w-pop { color: #38bdf8; font-size: 11px; text-align: right; }
+  .hint {
+    padding: 30px 20px;
+    text-align: center;
+    color: #64748b;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+  .error { color: #f87171; }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: #0f172a; }
+  ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: #475569; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Panel 1: YouTube -->
+  <section class="panel" id="ytPanel">
+    <div class="header">
+      <span>📺 YouTube</span>
+      <input id="ytInput" placeholder="วางลิงก์ YouTube หรือ Video ID" value="jfKfPfyJRdk">
+      <button id="ytLoad">โหลด</button>
+    </div>
+    <div class="content">
+      <iframe id="ytFrame" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+    </div>
+  </section>
+
+  <div class="resizer h-resizer" id="hResizer"></div>
+
+  <!-- Bottom Row -->
+  <div class="bottom" id="bottomRow">
+
+    <!-- Panel 2: Timer -->
+    <section class="panel" id="timerPanel">
+      <div class="header"><span>⏱️ จับเวลา</span></div>
+      <div class="content timer-content">
+        <div class="timer-display" id="timerDisplay">00:00:00.00</div>
+        <div class="timer-buttons">
+          <button id="timerToggle">เริ่ม</button>
+          <button id="timerReset" class="reset">รีเซ็ต</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="resizer v-resizer"></div>
+
+    <!-- Panel 3: Weather -->
+    <section class="panel" id="weatherPanel">
+      <div class="header">
+        <span>🌤️ อากาศ</span>
+        <input id="cityInput" placeholder="ชื่อเมือง เช่น Bangkok" value="Bangkok">
+        <button id="weatherLoad">ค้นหา</button>
+      </div>
+      <div class="content weather-content" id="weatherContent">
+        <div class="hint">พิมพ์ชื่อเมืองแล้วกดค้นหา</div>
+      </div>
+    </section>
+
+    <div class="resizer v-resizer"></div>
+
+    <!-- Panel 4: Live Stream -->
+    <section class="panel" id="livePanel">
+      <div class="header">
+        <span>🔴 ไลฟ์สด</span>
+        <input id="liveInput" placeholder="ลิงก์ YouTube / .m3u8">
+        <button id="liveLoad">เล่น</button>
+      </div>
+      <div class="content">
+        <div class="hint" id="liveHint">
+          วางลิงก์ไลฟ์สดแล้วกดเล่น<br>
+          <small>รองรับ: YouTube Live, HLS (.m3u8)</small>
+        </div>
+        <iframe id="liveFrame" style="display:none" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+        <video id="liveVideo" style="display:none" controls playsinline></video>
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   RESIZER HELPER
+   ============================================================ */
+function makeResizer(el, onStart, onDrag) {
+  el.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    el.setPointerCapture(e.pointerId);
+    const state = onStart ? onStart(e) : {};
+    const startX = e.clientX, startY = e.clientY;
+    const move = ev => onDrag(ev.clientX - startX, ev.clientY - startY, state);
+    const up = ev => {
+      try { el.releasePointerCapture(e.pointerId); } catch (_) {}
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+  });
+}
+
+/* ---- Horizontal resizer (top panel height) ---- */
+const ytPanel = document.getElementById('ytPanel');
+const appEl = document.querySelector('.app');
+
+// initial height = 45% of app
+ytPanel.style.flex = '0 0 ' + (window.innerHeight * 0.45) + 'px';
+
+makeResizer(
+  document.getElementById('hResizer'),
+  () => ({ startH: ytPanel.getBoundingClientRect().height }),
+  (dx, dy, st) => {
+    const appH = appEl.getBoundingClientRect().height;
+    const newH = Math.max(140, Math.min(appH - 160, st.startH + dy));
+    ytPanel.style.flex = '0 0 ' + newH + 'px';
+  }
+);
+
+/* ---- Vertical resizers (bottom panels widths) ---- */
+const bottomRow = document.getElementById('bottomRow');
+const bottomPanels = [...bottomRow.querySelectorAll('.panel')];
+const vResizers = bottomRow.querySelectorAll('.v-resizer');
+
+vResizers.forEach((resizer, idx) => {
+  const left = bottomPanels[idx];
+  const right = bottomPanels[idx + 1];
+  makeResizer(
+    resizer,
+    () => {
+      // freeze all panels to current px widths on first drag
+      bottomPanels.forEach(p => {
+        if (!p.dataset.fixed) {
+          p.style.flex = '0 0 ' + p.getBoundingClientRect().width + 'px';
+          p.dataset.fixed = '1';
+        }
+      });
+      return {
+        leftW: left.getBoundingClientRect().width,
+        rightW: right.getBoundingClientRect().width
+      };
+    },
+    (dx, dy, st) => {
+      const minW = 100;
+      const newLeft = Math.max(minW, st.leftW + dx);
+      const newRight = Math.max(minW, st.rightW - dx);
+      left.style.flex = '0 0 ' + newLeft + 'px';
+      right.style.flex = '0 0 ' + newRight + 'px';
+    }
+  );
+});
+
+window.addEventListener('resize', () => {
+  const appH = appEl.getBoundingClientRect().height;
+  const curH = ytPanel.getBoundingClientRect().height;
+  if (curH > appH - 160) ytPanel.style.flex = '0 0 ' + (appH - 160) + 'px';
+});
+
+/* ============================================================
+   PANEL 1 : YOUTUBE
+   ============================================================ */
+function ytIdFromUrl(str) {
+  if (!str) return null;
+  str = str.trim();
+  if (/^[\w-]{11}$/.test(str)) return str;
+  const m = str.match(/(?:youtube\.com\/(?:watch\?v=|live\/|embed\/|shorts\/)|youtu\.be\/)([\w-]{11})/);
+  return m ? m[1] : null;
+}
+const ytInput = document.getElementById('ytInput');
+const ytFrame = document.getElementById('ytFrame');
+
+function loadYouTube() {
+  const id = ytIdFromUrl(ytInput.value);
+  if (!id) {
+    alert('ไม่พบ Video ID ในลิงก์ที่วาง');
+    return;
+  }
+  ytFrame.src = `https://www.youtube.com/embed/${id}?autoplay=1&rel=0`;
+}
+document.getElementById('ytLoad').addEventListener('click', loadYouTube);
+ytInput.addEventListener('keydown', e => { if (e.key === 'Enter') loadYouTube(); });
+
+/* ============================================================
+   PANEL 2 : TIMER
+   ============================================================ */
+let timerState = 'idle';   // idle | running | paused
+let timerStartAt = 0;
+let timerBase = 0;
+let rafId = null;
+
+const timerDisplay = document.getElementById('timerDisplay');
+const timerToggleBtn = document.getElementById('timerToggle');
+
+function formatTime(ms) {
+  if (ms < 0) ms = 0;
+  const totalSec = ms / 1000;
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = Math.floor(totalSec % 60);
+  const cs = Math.floor((ms % 1000) / 10);
+  return (
+    String(h).padStart(2, '0') + ':' +
+    String(m).padStart(2, '0') + ':' +
+    String(s).padStart(2, '0') + '.' +
+    String(cs).padStart(2, '0')
+  );
+}
+
+function tick() {
+  const elapsed = timerBase + (performance.now() - timerStartAt);
+  timerDisplay.textContent = formatTime(elapsed);
+  if (timerState === 'running') {
+    rafId = requestAnimationFrame(tick);
+  }
+}
+
+function toggleTimer() {
+  if (timerState === 'idle') {
+    timerState = 'running';
+    timerStartAt = performance.now();
+    timerToggleBtn.textContent = 'พัก';
+    tick();
+  } else if (timerState === 'running') {
+    timerBase += performance.now() - timerStartAt;
+    timerState = 'paused';
+    cancelAnimationFrame(rafId);
+    timerToggleBtn.textContent = 'เริ่มต่อ';
+  } else {
+    timerState = 'running';
+    timerStartAt = performance.now();
+    timerToggleBtn.textContent = 'พัก';
+    tick();
+  }
+}
+
+function resetTimer() {
+  timerState = 'idle';
+  timerBase = 0;
+  cancelAnimationFrame(rafId);
+  timerDisplay.textContent = formatTime(0);
+  timerToggleBtn.textContent = 'เริ่ม';
+}
+
+timerToggleBtn.addEventListener('click', toggleTimer);
+document.getElementById('timerReset').addEventListener('click', resetTimer);
+
+/* ============================================================
+   PANEL 3 : WEATHER (Open-Meteo — no API key)
+   ============================================================ */
+const weatherCodes = {
+  0:  ['ท้องฟ้าแจ่มใส', '☀️'],
+  1:  ['ส่วนใหญ่แจ่มใส', '🌤️'],
+  2:  ['มีเมฆบางส่วน', '⛅'],
+  3:  ['มีเมฆมาก', '☁️'],
+  45: ['หมอก', '🌫️'],
+  48: ['หมอกน้ำค้างแข็ง', '🌫️'],
+  51: ['ฝนละอองเบา', '🌦️'],
+  53: ['ฝนละออง', '🌦️'],
+  55: ['ฝนละอองหนา', '🌦️'],
+  56: ['ฝนละอองเยือกแข็ง', '🌧️'],
+  57: ['ฝนละอองเยือกแข็งหนา', '🌧️'],
+  61: ['ฝนเบา', '🌧️'],
+  63: ['ฝนปานกลาง', '🌧️'],
+  65: ['ฝนหนัก', '🌧️'],
+  66: ['ฝนเยือกแข็งเบา', '🌧️'],
+  67: ['ฝนเยือกแข็งหนัก', '🌧️'],
+  71: ['หิมะเบา', '❄️'],
+  73: ['หิมะปานกลาง', '❄️'],
+  75: ['หิมะหนัก', '❄️'],
+  77: ['เกล็ดหิมะ', '❄️'],
+  80: ['ฝนตกปรอยๆ เบา', '🌦️'],
+  81: ['ฝนตกปรอยๆ', '🌦️'],
+  82: ['ฝนตกปรอยๆ หนัก', '⛈️'],
+  85: ['หิมะตกปรอยๆ เบา', '🌨️'],
+  86: ['หิมะตกปรอยๆ หนัก', '🌨️'],
+  95: ['พายุฝนฟ้าคะนอง', '⛈️'],
+  96: ['พายุฝนฟ้าคะนอง + ลูกเห็บเล็ก', '⛈️'],
+  99: ['พายุฝนฟ้าคะนอง + ลูกเห็บหนัก', '⛈️']
+};
+
+const cityInput = document.getElementById('cityInput');
+const weatherContent = document.getElementById('weatherContent');
+
+async function loadWeather() {
+  const city = cityInput.value.trim();
+  if (!city) return;
+  weatherContent.innerHTML = '<div class="hint">กำลังโหลด...</div>';
+
+  try {
+    const geoRes = await fetch(
+      `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=th&format=json`
+    );
+    const geo = await geoRes.json();
+
+    if (!geo.results || geo.results.length === 0) {
+      weatherContent.innerHTML = '<div class="hint error">ไม่พบสถานที่ "' + city + '"</div>';
+      return;
+    }
+
+    const { latitude, longitude, name, country } = geo.results[0];
+
+    const wRes = await fetch(
+      `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}` +
+      `&current=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m` +
+      `&hourly=temperature_2m,weather_code,precipitation_probability` +
+      `&timezone=auto&forecast_days=2`
+    );
+    const w = await wRes.json();
+    renderWeather(w, name, country);
+  } catch (err) {
+    console.error(err);
+    weatherContent.innerHTML = '<div class="hint error">โหลดข้อมูลล้มเหลว: ' + err.message + '</div>';
+  }
+}
+
+function renderWeather(data, name, country) {
+  const { current, hourly } = data;
+  const [curDesc, curIcon] = weatherCodes[current.weather_code] || ['', '❓'];
+
+  let html = `
+    <div class="weather-current">
+      <div class="weather-loc">📍 ${name}${country ? ', ' + country : ''}</div>
+      <div class="weather-temp">${curIcon} ${Math.round(current.temperature_2m)}°C</div>
+      <div class="weather-desc">${curDesc} · 💧 ${current.relative_humidity_2m ?? '-'}% · 💨 ${Math.round(current.wind_speed_10m ?? 0)} km/h</div>
+    </div>
+    <div class="weather-hourly">`;
+
+  // current hour index
+  const nowISO = new Date().toISOString().slice(0, 13);
+  let startIdx = hourly.time.findIndex(t => t.slice(0, 13) >= nowISO);
+  if (startIdx < 0) startIdx = 0;
+
+  const endIdx = Math.min(startIdx + 24, hourly.time.length);
+  for (let i = startIdx; i < endIdx; i++) {
+    const hour = hourly.time[i].slice(11, 16);
+    const temp = Math.round(hourly.temperature_2m[i]);
+    const code = hourly.weather_code[i];
+    const [, icon] = weatherCodes[code] || ['', '❓'];
+    const pop = hourly.precipitation_probability?.[i];
+    html += `
+      <div class="weather-row">
+        <span class="w-time">${hour}</span>
+        <span class="w-icon">${icon}</span>
+        <span class="w-temp">${temp}°C</span>
+        <span class="w-pop">${pop != null ? '💧' + pop + '%' : ''}</span>
+      </div>`;
+  }
+  html += '</div>';
+  weatherContent.innerHTML = html;
+}
+
+document.getElementById('weatherLoad').addEventListener('click', loadWeather);
+cityInput.addEventListener('keydown', e => { if (e.key === 'Enter') loadWeather(); });
+
+/* ============================================================
+   PANEL 4 : LIVE STREAM
+   ============================================================ */
+const liveInput = document.getElementById('liveInput');
+const liveFrame = document.getElementById('liveFrame');
+const liveVideo = document.getElementById('liveVideo');
+const liveHint  = document.getElementById('liveHint');
+let hlsInstance = null;
+
+function loadLive() {
+  const url = liveInput.value.trim();
+  if (!url) return;
+
+  // stop previous
+  if (hlsInstance) { hlsInstance.destroy(); hlsInstance = null; }
+  liveVideo.pause();
+  liveVideo.removeAttribute('src');
+  liveVideo.load();
+
+  liveHint.style.display = 'none';
+
+  // 1) YouTube
+  const ytId = ytIdFromUrl(url);
+  if (ytId) {
+    liveVideo.style.display = 'none';
+    liveFrame.style.display = 'block';
+    liveFrame.src = `https://www.youtube.com/embed/${ytId}?autoplay=1&rel=0`;
+    return;
+  }
+
+  // 2) HLS (.m3u8)
+  if (/\.m3u8(\?|$)/i.test(url)) {
+    liveFrame.style.display = 'none';
+    liveVideo.style.display = 'block';
+    if (window.Hls && Hls.isSupported()) {
+      hlsInstance = new Hls({ enableWorker: true, lowLatencyMode: true });
+      hlsInstance.loadSource(url);
+      hlsInstance.attachMedia(liveVideo);
+      hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => liveVideo.play().catch(() => {}));
+      hlsInstance.on(Hls.Events.ERROR, (_, d) => {
+        if (d.fatal) console.warn('HLS error:', d.type, d.details);
+      });
+    } else if (liveVideo.canPlayType('application/vnd.apple.mpegurl')) {
+      liveVideo.src = url;
+      liveVideo.play().catch(() => {});
+    } else {
+      alert('เบราว์เซอร์ไม่รองรับ HLS');
+    }
+    return;
+  }
+
+  // 3) Fallback: try iframe
+  liveVideo.style.display = 'none';
+  liveFrame.style.display = 'block';
+  liveFrame.src = url;
+}
+
+document.getElementById('liveLoad').addEventListener('click', loadLive);
+liveInput.addEventListener('keydown', e => { if (e.key === 'Enter') loadLive(); });
+
+/* ============================================================
+   INITIAL LOAD
+   ============================================================ */
+loadYouTube();
+loadWeather();
+</script>
+</body>
+</html>
